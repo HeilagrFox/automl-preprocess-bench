@@ -5,7 +5,6 @@ import json
 import os
 import platform
 import re
-import resource
 import subprocess
 import sys
 import time
@@ -31,6 +30,19 @@ from .utils import read_json, sha256_file, write_json
 
 def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def _peak_rss_mib() -> tuple[float, str]:
+    """Peak RSS of the current process, cross-platform."""
+    if sys.platform == "win32":
+        peak_bytes = psutil.Process().memory_info().peak_wset
+        return float(peak_bytes) / (1024.0 * 1024.0), "psutil.peak_wset (Windows bytes)"
+    import resource
+
+    peak_kib = float(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
+    if sys.platform == "darwin":
+        return peak_kib / (1024.0 * 1024.0), "resource.ru_maxrss (macOS bytes)"
+    return peak_kib / 1024.0, "resource.ru_maxrss (Linux KiB)"
 
 
 def _git_commit(root: Path) -> str | None:
@@ -141,7 +153,7 @@ def execute_prepared_run(
     predictions = (probabilities >= threshold).astype(np.int64)
     macro_f1 = float(f1_score(split.y_test, predictions, average="macro", zero_division=0))
     roc_auc = float(roc_auc_score(split.y_test, probabilities))
-    peak_rss_mib = float(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss) / 1024.0
+    peak_rss_mib, memory_method = _peak_rss_mib()
 
     return {
         "status": "success",
@@ -162,7 +174,7 @@ def execute_prepared_run(
         },
         "resources": {
             "peak_rss_mib": peak_rss_mib,
-            "memory_method": "resource.ru_maxrss (Linux KiB)",
+            "memory_method": memory_method,
         },
         "data": {
             "snapshot_sha256": split.snapshot_sha256,

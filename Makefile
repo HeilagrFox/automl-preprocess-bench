@@ -10,7 +10,8 @@ build:
 test:
 	$(UV) run pytest -q
 
-smoke: test
+smoke: test prepare-data
+	$(UV) run run-experiment --config $(CONFIG) --series smoke --datasets diabetes --seeds 101 --pause-seconds 0
 
 prepare-data:
 	$(UV) run prepare-data --config $(CONFIG)
