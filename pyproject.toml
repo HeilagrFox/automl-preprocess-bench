@@ -1,0 +1,33 @@
+[project]
+name = "automl-preprocess-bench"
+version = "0.1.0"
+description = "Reproducible benchmark for adaptive preprocessing of tabular binary-classification data"
+readme = "README.md"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+  "numpy==2.2.3",
+  "pandas==2.2.3",
+  "scikit-learn==1.6.1",
+  "scipy==1.15.2",
+  "matplotlib==3.10.1",
+  "PyYAML==6.0.2",
+  "psutil==6.1.1",
+]
+
+[dependency-groups]
+dev = ["pytest==8.3.5"]
+
+[project.scripts]
+prepare-data = "automl_preprocess.data:main"
+run-experiment = "automl_preprocess.experiment:main"
+
+[build-system]
+requires = ["setuptools>=75", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

@@ -1,0 +1,20 @@
+services:
+  prepare:
+    build: .
+    command: uv run --no-sync prepare-data --config configs/experiment.yaml
+    volumes:
+      - ./data:/app/data
+
+  runner:
+    build: .
+    command: uv run --no-sync run-experiment --config configs/experiment.yaml --series reference
+    cpus: 2.0
+    mem_limit: 4g
+    network_mode: none
+    environment:
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+    volumes:
+      - ./data:/app/data:ro
+      - ./results:/app/results

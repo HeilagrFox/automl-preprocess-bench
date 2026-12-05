@@ -1,0 +1,13 @@
+flowchart TD
+  D[(OpenML snapshots)] --> O[Orchestrator]
+  C[experiment.yaml] --> O
+  subgraph Runner[Docker Compose: runner]
+    O --> P[Train profiler]
+    P --> S[Preprocessing B0 / B1 / A]
+    S --> M[LR / RF fit and test]
+    O -. test and labels .-> M
+    M --> T[Metrics and manifest]
+  end
+  T --> R[(results/raw)]
+  R --> AN[Docker Compose: analysis]
+  AN --> OUT[Tables and plots]

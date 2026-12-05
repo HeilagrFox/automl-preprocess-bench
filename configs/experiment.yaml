@@ -1,0 +1,64 @@
+project: automl-preprocess-bench
+
+data:
+  test_size: 0.2
+  numeric_missing_rate: 0.1
+  snapshots_dir: data/snapshots
+  splits_dir: data/splits
+  manifest_path: data/manifest.json
+
+datasets:
+  - name: credit-g
+    openml_id: 31
+    version: 1
+    positive_class: good
+    negative_class: bad
+  - name: diabetes
+    openml_id: 37
+    version: 1
+    positive_class: tested_positive
+    negative_class: tested_negative
+  - name: adult
+    openml_id: 1590
+    version: 2
+    positive_class: ">50K"
+    negative_class: "<=50K"
+
+strategies: [B0, B1, A]
+
+models:
+  LR:
+    class: LogisticRegression
+    parameters:
+      solver: lbfgs
+      C: 1.0
+      max_iter: 2000
+  RF:
+    class: RandomForestClassifier
+    parameters:
+      n_estimators: 100
+      max_depth: null
+      n_jobs: 1
+
+adaptive_rules:
+  skew_threshold: 1.0
+  outlier_fraction_threshold: 0.05
+  iqr_multiplier: 1.5
+  categorical_missing_threshold: 0.05
+  missing_token: __MISSING__
+
+experiment:
+  seeds: [101, 102, 103, 104, 105, 106, 107, 108, 109, 110]
+  warmup_seed: 100
+  order_seed: 20261205
+  timeout_seconds: 300
+  pause_seconds: 2
+  probability_threshold: 0.5
+
+statistics:
+  primary_metric: macro_f1
+  primary_contrast: A_minus_B1
+  alpha: 0.05
+  practical_effect_threshold: 0.02
+  bootstrap_samples: 10000
+  bootstrap_seed: 20261206
