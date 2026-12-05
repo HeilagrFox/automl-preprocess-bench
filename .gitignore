@@ -1,0 +1,19 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
+
+# Generated experimental artifacts; reference artifacts will be attached to the release.
+data/snapshots/
+data/splits/
+data/manifest.json
+results/*
+!results/.gitkeep
+
+.DS_Store
+.env
