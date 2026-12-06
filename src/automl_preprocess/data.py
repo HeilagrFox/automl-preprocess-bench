@@ -269,6 +269,9 @@ def prepare_all(config: Config, selected_datasets: set[str] | None = None, force
     test_size = float(config.data["test_size"])
     missing_rate = float(config.data["numeric_missing_rate"])
     seeds = [int(seed) for seed in config.experiment["seeds"]]
+    warmup_seed = int(config.experiment["warmup_seed"])
+    if warmup_seed not in seeds:
+        seeds = [warmup_seed, *seeds]
 
     manifest: dict[str, Any] = {
         "format_version": 1,

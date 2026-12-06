@@ -1,8 +1,9 @@
 UV ?= uv
 CONFIG ?= configs/experiment.yaml
 SERIES ?= reference
+RUN ?= reference
 
-.PHONY: build test smoke prepare-data experiment
+.PHONY: build test smoke prepare-data experiment analyze verify aa
 
 build:
 	$(UV) sync --frozen
@@ -18,3 +19,14 @@ prepare-data:
 
 experiment:
 	$(UV) run run-experiment --config $(CONFIG) --series $(SERIES)
+
+analyze:
+	$(UV) run analyze --config $(CONFIG) --series $(RUN)
+
+verify:
+	$(UV) run verify --config $(CONFIG) --series $(RUN)
+
+aa:
+	$(UV) run run-experiment --config $(CONFIG) --series aa_a --datasets credit-g --models LR --strategies B1 --pause-seconds 0
+	$(UV) run run-experiment --config $(CONFIG) --series aa_b --datasets credit-g --models LR --strategies B1 --pause-seconds 0
+	$(UV) run analyze --config $(CONFIG) --aa aa_a aa_b
