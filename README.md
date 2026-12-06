@@ -73,4 +73,16 @@ docker compose run --rm prepare
 docker compose run --rm runner
 ```
 
-Сервис `runner` работает без сети; данные монтируются read-only. Digest базового образа и команда `reproduce` будут зафиксированы при оформлении релиза.
+Сервис `runner` работает без сети; данные монтируются read-only. Базовый образ зафиксирован по digest (`python:3.11.11-slim@sha256:081075da…`), версия uv — `0.13.10`, зависимости — через `uv.lock` (`--frozen`).
+
+## Полное воспроизведение с чистого клонирования
+
+```bash
+make build
+make prepare-data
+make smoke
+make reproduce   # прогрев (seed 100) + A/A + 180 основных прогонов + analyze + verify
+make analyze RUN=reference
+```
+
+Ограничения: основная серия выполняется последовательно на одном компьютере (около 30–40 минут); снимки OpenML и сырые результаты не хранятся в git — эталонная серия прикладывается к GitHub Release `pr4`.

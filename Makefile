@@ -3,7 +3,7 @@ CONFIG ?= configs/experiment.yaml
 SERIES ?= reference
 RUN ?= reference
 
-.PHONY: build test smoke prepare-data experiment analyze verify aa
+.PHONY: build test smoke prepare-data experiment analyze verify aa reproduce
 
 build:
 	$(UV) sync --frozen
@@ -30,3 +30,11 @@ aa:
 	$(UV) run run-experiment --config $(CONFIG) --series aa_a --datasets credit-g --models LR --strategies B1 --pause-seconds 0
 	$(UV) run run-experiment --config $(CONFIG) --series aa_b --datasets credit-g --models LR --strategies B1 --pause-seconds 0
 	$(UV) run analyze --config $(CONFIG) --aa aa_a aa_b
+
+warmup:
+	$(UV) run run-experiment --config $(CONFIG) --series warmup --seeds 100
+
+reproduce: build prepare-data smoke warmup aa
+	$(UV) run run-experiment --config $(CONFIG) --series reference
+	$(UV) run analyze --config $(CONFIG) --series reference
+	$(UV) run verify --config $(CONFIG) --series reference
