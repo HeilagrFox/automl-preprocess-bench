@@ -95,7 +95,8 @@ def _download_snapshot(spec: DatasetSpec, destination: Path) -> tuple[pd.DataFra
     features = _normalise_frame(features, schema)
 
     destination.parent.mkdir(parents=True, exist_ok=True)
-    features.to_csv(destination, index=False)
+    # Pin LF line endings so the snapshot SHA-256 is platform-independent.
+    features.to_csv(destination, index=False, lineterminator="\n")
     schema["snapshot_sha256"] = sha256_file(destination)
     write_json(destination.with_suffix(".schema.json"), schema)
     return features, schema
