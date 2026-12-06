@@ -34,6 +34,11 @@ def _record(dataset, model, strategy, seed, macro_f1, started_at):
             "timer": "perf_counter_ns",
         },
         "resources": {"peak_rss_mib": 100.0, "memory_method": "test"},
+        "preprocessing": {
+            "selected_rules": (
+                {"feature": {"scaler": "RobustScaler", "imputer": "median"}} if strategy == "A" else {}
+            )
+        },
         "data": {"split_sha256": "split", "snapshot_sha256": "snap"},
     }
 
@@ -61,9 +66,21 @@ def test_analyzer_produces_all_artifacts(synthetic_series):
     result = analyze_series(synthetic_series, "toy")
     assert result["runs"] == 60
     out = synthetic_series.root / "results" / "toy"
-    for name in ("runs.csv", "summary.csv", "contrasts.csv", "drift.csv", "analysis.md"):
+    for name in ("runs.csv", "summary.csv", "contrasts.csv", "drift.csv", "adaptive_rules.csv", "analysis.md"):
         assert (out / name).exists(), name
-    for figure in ("quality", "differences", "time", "quality_cost", "drift"):
+    for figure in (
+        "quality",
+        "auc",
+        "paired_scatter",
+        "differences",
+        "time",
+        "time_ecdf",
+        "prep_fit",
+        "memory",
+        "quality_cost",
+        "drift",
+        "adaptive_rules",
+    ):
         assert (out / "figures" / f"{figure}.png").exists(), figure
     report = (out / "analysis.md").read_text(encoding="utf-8")
     assert "Гипотеза ПОДДЕРЖАЛАСЬ" in report

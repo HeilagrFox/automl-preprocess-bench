@@ -164,19 +164,155 @@ def build_contrasts(frame: pd.DataFrame, config: Config) -> pd.DataFrame:
     return pd.DataFrame(records)
 
 
-def _plot_quality(frame: pd.DataFrame, destination: Path) -> None:
+def _plot_quality(frame: pd.DataFrame, destination: Path, metric: str = "macro_f1") -> None:
     combos = list(frame.groupby(["dataset", "model"], sort=True))
     fig, axes = plt.subplots(len(combos), 1, figsize=(8, 3.2 * len(combos)), squeeze=False)
     strategies = ["B0", "B1", "A"]
     for axis, ((dataset, model), group) in zip(axes[:, 0], combos):
-        data = [group.loc[group.strategy == s, "macro_f1"].to_numpy() for s in strategies]
+        data = [group.loc[group.strategy == s, metric].to_numpy() for s in strategies]
         axis.boxplot(data, tick_labels=strategies, showfliers=False)
         rng = np.random.default_rng(0)
         for index, values in enumerate(data, start=1):
             jitter = rng.uniform(-0.08, 0.08, size=len(values))
             axis.scatter(np.full(len(values), index) + jitter, values, s=14, alpha=0.7)
-        axis.set_title(f"{dataset} / {model}: macro-F1 by strategy")
-        axis.set_ylabel("macro-F1")
+        axis.set_title(f"{dataset} / {model}: {metric} by strategy")
+        axis.set_ylabel(metric)
+    fig.tight_layout()
+    fig.savefig(destination, dpi=150)
+    plt.close(fig)
+
+
+def _plot_paired_scatter(frame: pd.DataFrame, destination: Path) -> None:
+    combos = list(frame.groupby(["dataset", "model"], sort=True))
+    fig, axes = plt.subplots(1, len(combos), figsize=(3.6 * len(combos), 3.6), squeeze=False)
+    for axis, ((dataset, model), group) in zip(axes[0], combos):
+        wide = group.pivot_table(index="seed", columns="strategy", values="macro_f1").dropna()
+        axis.scatter(wide["B1"], wide["A"], s=30, alpha=0.8)
+        low = float(min(wide["B1"].min(), wide["A"].min())) - 0.01
+        high = float(max(wide["B1"].max(), wide["A"].max())) + 0.01
+        axis.plot([low, high], [low, high], "k--", linewidth=0.8)
+        axis.set_xlim(low, high)
+        axis.set_ylim(low, high)
+        axis.set_title(f"{dataset} / {model}")
+        axis.set_xlabel("B1 macro-F1")
+        axis.set_ylabel("A macro-F1")
+    fig.suptitle("Paired view: points above the diagonal mean A wins (one point per seed)")
+    fig.tight_layout()
+    fig.savefig(destination, dpi=150)
+    plt.close(fig)
+
+
+def _plot_time_ecdf(frame: pd.DataFrame, destination: Path) -> None:
+    fig, axis = plt.subplots(figsize=(8, 5))
+    for strategy in ["B0", "B1", "A"]:
+        values = np.sort(frame.loc[frame.strategy == strategy, "ttotal_seconds"].to_numpy())
+        if len(values) == 0:
+            continue
+        axis.step(values, np.arange(1, len(values) + 1) / len(values), where="post", label=strategy)
+    axis.set_xscale("log")
+    axis.set_xlabel("total run time, seconds (log)")
+    axis.set_ylabel("ECDF")
+    axis.set_title("Empirical CDF of total run time by strategy (all datasets/models)")
+    axis.legend()
+    axis.grid(alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(destination, dpi=150)
+    plt.close(fig)
+
+
+def _plot_prep_fit(frame: pd.DataFrame, destination: Path) -> None:
+    summary = (
+        frame.groupby(["dataset", "model", "strategy"])[["tprep_seconds", "tfit_seconds"]]
+        .median()
+        .reset_index()
+    )
+    combos = list(summary.groupby(["dataset", "model"], sort=True))
+    fig, axes = plt.subplots(1, len(combos), figsize=(3.6 * len(combos), 3.6), squeeze=False)
+    for axis, ((dataset, model), group) in zip(axes[0], combos):
+        group = group.set_index("strategy").reindex(["B0", "B1", "A"])
+        axis.bar(group.index, group["tprep_seconds"], label="Tprep")
+        axis.bar(
+            group.index, group["tfit_seconds"], bottom=group["tprep_seconds"], label="Tfit"
+        )
+        axis.set_yscale("log")
+        axis.set_title(f"{dataset} / {model}")
+        axis.set_ylabel("median seconds (log)")
+    axes[0][0].legend()
+    fig.suptitle("Where time goes: preprocessing vs model fit (medians)")
+    fig.tight_layout()
+    fig.savefig(destination, dpi=150)
+    plt.close(fig)
+
+
+def _plot_memory(frame: pd.DataFrame, destination: Path) -> None:
+    summary = frame.groupby(["dataset", "model", "strategy"])["peak_rss_mib"].median().reset_index()
+    fig, axis = plt.subplots(figsize=(9, 4.2))
+    labels = [f"{d}/{m}" for d, m in sorted({(d, m) for d, m in zip(summary.dataset, summary.model)})]
+    width = 0.25
+    for offset, strategy in enumerate(["B0", "B1", "A"]):
+        values = []
+        for label in labels:
+            dataset, model = label.split("/")
+            match = summary.loc[
+                (summary.dataset == dataset) & (summary.model == model) & (summary.strategy == strategy)
+            ]
+            values.append(float(match["peak_rss_mib"].iloc[0]) if len(match) else np.nan)
+        positions = np.arange(len(labels)) + (offset - 1) * width
+        axis.bar(positions, values, width=width, label=strategy)
+    axis.set_xticks(np.arange(len(labels)), labels)
+    axis.set_ylabel("median peak RSS, MiB")
+    axis.set_title("Peak memory by configuration")
+    axis.legend()
+    fig.tight_layout()
+    fig.savefig(destination, dpi=150)
+    plt.close(fig)
+
+
+def adaptive_rules_table(config: Config, series: str) -> pd.DataFrame:
+    """How strategy A actually processed each column, across seeds."""
+    raw_dir = config.root / "results" / series / "raw"
+    records = []
+    for path in sorted(raw_dir.glob("*__A__*.json")):
+        record = read_json(path)
+        if record.get("status") != "success":
+            continue
+        for column, rule in record["preprocessing"]["selected_rules"].items():
+            records.append(
+                {
+                    "dataset": record["dataset"],
+                    "model": record["model"],
+                    "seed": record["seed"],
+                    "column": column,
+                    "numeric_robust": rule.get("scaler") == "RobustScaler",
+                    "categorical_missing_token": rule.get("imputer") == "constant",
+                }
+            )
+    if not records:
+        return pd.DataFrame()
+    frame = pd.DataFrame(records)
+    return (
+        frame.groupby(["dataset", "column"])
+        .agg(
+            robust_fraction=("numeric_robust", "mean"),
+            missing_token_fraction=("categorical_missing_token", "mean"),
+        )
+        .reset_index()
+    )
+
+
+def _plot_adaptive_rules(rules: pd.DataFrame, destination: Path) -> None:
+    datasets = sorted(rules.dataset.unique())
+    fig, axes = plt.subplots(len(datasets), 1, figsize=(9, 2.8 * len(datasets)), squeeze=False)
+    for axis, dataset in zip(axes[:, 0], datasets):
+        group = rules.loc[rules.dataset == dataset].set_index("column")
+        matrix = group[["robust_fraction"]].T
+        image = axis.imshow(matrix, aspect="auto", vmin=0, vmax=1, cmap="viridis")
+        axis.set_xticks(np.arange(len(group)), group.index, rotation=45, ha="right", fontsize=7)
+        axis.set_yticks([0], ["robust fraction"])
+        axis.set_title(f"{dataset}: fraction of seeds where A chose median + RobustScaler")
+        for index, value in enumerate(matrix.to_numpy()[0]):
+            axis.text(index, 0, f"{value:.2f}", ha="center", va="center", fontsize=7, color="white")
+        fig.colorbar(image, ax=axis, shrink=0.8)
     fig.tight_layout()
     fig.savefig(destination, dpi=150)
     plt.close(fig)
@@ -362,10 +498,16 @@ def render_analysis_md(
         "## Графики",
         "",
         "- `figures/quality.png` — macro-F1 по стратегиям с точками прогонов;",
+        "- `figures/auc.png` — ROC-AUC по стратегиям;",
+        "- `figures/paired_scatter.png` — A против B1 по seed с диагональю;",
         "- `figures/differences.png` — парные разности A − B1 по seed;",
         "- `figures/time.png` — время прогонов;",
+        "- `figures/time_ecdf.png` — ECDF времени по стратегиям;",
+        "- `figures/prep_fit.png` — вклад предобработки и обучения во время;",
+        "- `figures/memory.png` — пиковая память по конфигурациям;",
         "- `figures/quality_cost.png` — соотношение «качество — затраты»;",
-        "- `figures/drift.png` — метрики и время в хронологическом порядке.",
+        "- `figures/drift.png` — метрики и время в хронологическом порядке;",
+        "- `figures/adaptive_rules.png` + `adaptive_rules.csv` — какие правила выбирала стратегия A.",
         "",
     ]
     if failures:
@@ -390,10 +532,20 @@ def analyze_series(config: Config, series: str) -> dict[str, Any]:
     drift.to_csv(out_dir / "drift.csv", index=False)
 
     _plot_quality(frame, figures / "quality.png")
+    _plot_quality(frame, figures / "auc.png", metric="roc_auc")
+    _plot_paired_scatter(frame, figures / "paired_scatter.png")
     _plot_differences(frame, figures / "differences.png")
     _plot_time(frame, figures / "time.png")
+    _plot_time_ecdf(frame, figures / "time_ecdf.png")
+    _plot_prep_fit(frame, figures / "prep_fit.png")
+    _plot_memory(frame, figures / "memory.png")
     _plot_quality_cost(frame, figures / "quality_cost.png")
     _plot_drift(frame, figures / "drift.png")
+
+    rules = adaptive_rules_table(config, series)
+    if not rules.empty:
+        rules.to_csv(out_dir / "adaptive_rules.csv", index=False)
+        _plot_adaptive_rules(rules, figures / "adaptive_rules.png")
 
     report = render_analysis_md(series, frame, summary, contrasts, drift, failures, config)
     (out_dir / "analysis.md").write_text(report, encoding="utf-8")
@@ -428,6 +580,19 @@ def analyze_aa(config: Config, series_a: str, series_b: str) -> dict[str, Any]:
         "note": "B1 is deterministic per seed, so nonzero differences indicate stand noise.",
     }
     out_dir = config.root / "results" / "aa"
+    figures = out_dir / "figures"
+    figures.mkdir(parents=True, exist_ok=True)
+    fig, axis = plt.subplots(figsize=(8, 4))
+    for row in merged.sort_values("seed").itertuples():
+        label = f"{row.dataset}/{row.model}/seed {row.seed}"
+        axis.plot([0, 1], [row.macro_f1_a, row.macro_f1_b], "o-", ms=4, linewidth=0.8, label=label)
+    axis.set_xticks([0, 1], [series_a, series_b])
+    axis.set_ylabel("macro-F1")
+    axis.set_title("A/A test: identical B1 configurations in two groups (one line per seed)")
+    axis.legend(fontsize=6, ncol=2)
+    fig.tight_layout()
+    fig.savefig(figures / "aa.png", dpi=150)
+    plt.close(fig)
     write_json(out_dir / "aa_report.json", report)
     return report
 
