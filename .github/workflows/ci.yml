@@ -28,3 +28,12 @@ jobs:
       - run: uv run prepare-data --config configs/experiment.yaml --datasets diabetes
       - run: uv run run-experiment --config configs/experiment.yaml --series smoke --datasets diabetes --seeds 101 --pause-seconds 0
       - run: uv run analyze --config configs/experiment.yaml --series smoke
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose build
+      - run: docker compose run --rm prepare
+      - name: Reduced experiment inside the runner container
+        run: docker compose run --rm runner uv run --no-sync run-experiment --config configs/experiment.yaml --series smoke --datasets diabetes --seeds 101 --pause-seconds 0
