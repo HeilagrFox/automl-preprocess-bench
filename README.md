@@ -73,7 +73,7 @@ docker compose run --rm prepare
 docker compose run --rm runner
 ```
 
-Сервис `runner` работает без сети; данные монтируются read-only. Базовый образ зафиксирован по digest (`python:3.11.11-slim@sha256:081075da…`), версия uv — `0.13.10`, зависимости — через `uv.lock` (`--frozen`).
+Сервис `runner` работает без сети; данные монтируются read-only. Базовый образ зафиксирован по digest (`python:3.11.11-slim@sha256:081075da…`), версия uv — `0.13.10`, зависимости — через `uv.lock` (`--frozen`). Контейнерный путь (`docker compose build` → `prepare` → `runner` с сокращённой серией) автоматически проверяется джобой `docker` в GitHub Actions.
 
 ## Полное воспроизведение с чистого клонирования
 
