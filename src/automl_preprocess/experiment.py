@@ -28,6 +28,19 @@ from .profiling import adaptive_decisions, profile_train
 from .utils import read_json, sha256_file, write_json
 
 
+def compute_metrics(
+    y_true: np.ndarray, probabilities: np.ndarray, threshold: float
+) -> tuple[np.ndarray, dict[str, float]]:
+    """Single metric implementation shared by the experiment and calibration tests."""
+    predictions = (np.asarray(probabilities) >= threshold).astype(np.int64)
+    metrics = {
+        "macro_f1": float(f1_score(y_true, predictions, average="macro", zero_division=0)),
+        "roc_auc": float(roc_auc_score(y_true, probabilities)),
+        "probability_threshold": float(threshold),
+    }
+    return predictions, metrics
+
+
 def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -150,9 +163,7 @@ def execute_prepared_run(
     positive_index = classes.index(1)
     probabilities = np.asarray(probabilities_by_class)[:, positive_index]
     threshold = float(config.experiment["probability_threshold"])
-    predictions = (probabilities >= threshold).astype(np.int64)
-    macro_f1 = float(f1_score(split.y_test, predictions, average="macro", zero_division=0))
-    roc_auc = float(roc_auc_score(split.y_test, probabilities))
+    predictions, metrics = compute_metrics(split.y_test, probabilities, threshold)
     peak_rss_mib, memory_method = _peak_rss_mib()
 
     return {
@@ -160,11 +171,7 @@ def execute_prepared_run(
         "profile": profile,
         "preprocessing": preprocessing_metadata,
         "model_parameters": model.get_params(),
-        "metrics": {
-            "macro_f1": macro_f1,
-            "roc_auc": roc_auc,
-            "probability_threshold": threshold,
-        },
+        "metrics": metrics,
         "timing": {
             "tprep_seconds": (prep_end_ns - total_start_ns) / 1e9,
             "tfit_seconds": (fit_end_ns - fit_start_ns) / 1e9,
