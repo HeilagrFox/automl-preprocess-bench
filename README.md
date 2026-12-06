@@ -23,10 +23,19 @@
 ## Быстрый старт
 
 ```bash
-uv sync --frozen
-uv run pytest -q
-uv run prepare-data --config configs/experiment.yaml
-uv run run-experiment --config configs/experiment.yaml --series pilot --datasets diabetes --seeds 101
+make build          # uv sync --frozen
+make test           # unit, калибровка метрик, leakage, повторяемость
+make smoke          # тесты + мини-серия на реальных данных (diabetes, seed 101)
+make prepare-data   # снимки OpenML, разбиения 101-110 и прогревочный seed 100
+make experiment SERIES=reference
+make analyze RUN=reference
+make verify RUN=reference
+```
+
+Проверка стенда (A/A, 20 прогонов B1 на credit-g/LR двумя группами):
+
+```bash
+make aa
 ```
 
 Полная серия (после пилота и проверок стенда):
@@ -52,6 +61,10 @@ make experiment SERIES=reference
 
 Основная серия выполняется последовательно, каждый прогон — в новом процессе. Порядок комбинаций перемешивается независимым seed `20261205`.
 
+## Анализ
+
+`make analyze RUN=<series>` строит `runs.csv`, `summary.csv` (медианы и IQR), `contrasts.csv` (парные разности A − B1 по seed, односторонний точный знаковый тест, 95 % bootstrap-интервал медианы эффекта, практический порог 0,02), диагностику дрейфа времени (Spearman по хронологическому порядку), графики в `figures/` и `analysis.md` с автоматическим решением по гипотезе. `make verify RUN=<series>` сверяет SHA-256 снимков и разбиений с манифестом, проверяет наличие и валидность всех 180 сырых записей основной серии.
+
 ## Docker
 
 ```bash
@@ -60,4 +73,4 @@ docker compose run --rm prepare
 docker compose run --rm runner
 ```
 
-Сервис `runner` работает без сети; данные монтируются read-only. Перед полной серией будет отдельно зафиксирован digest базового образа и добавлены команды `reproduce`, `analyze` и `verify`.
+Сервис `runner` работает без сети; данные монтируются read-only. Digest базового образа и команда `reproduce` будут зафиксированы при оформлении релиза.

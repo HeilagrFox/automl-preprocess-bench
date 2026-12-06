@@ -15,3 +15,16 @@ jobs:
           python-version: "3.11"
       - run: uv sync --frozen
       - run: uv run pytest -q
+
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.11"
+      - run: uv sync --frozen
+      - run: uv run prepare-data --config configs/experiment.yaml --datasets diabetes
+      - run: uv run run-experiment --config configs/experiment.yaml --series smoke --datasets diabetes --seeds 101 --pause-seconds 0
+      - run: uv run analyze --config configs/experiment.yaml --series smoke
