@@ -115,7 +115,16 @@ def bootstrap_median_ci(
         n_resamples=samples,
         random_state=seed,
     )
-    return float(result.confidence_interval.low), float(result.confidence_interval.high)
+    low = float(result.confidence_interval.low)
+    high = float(result.confidence_interval.high)
+    if not (np.isfinite(low) and np.isfinite(high)):
+        # BCa is degenerate when almost all differences are identical; fall back to percentiles.
+        rng = np.random.default_rng(seed)
+        medians = np.median(
+            rng.choice(differences, size=(samples, len(differences)), replace=True), axis=1
+        )
+        low, high = (float(v) for v in np.percentile(medians, [2.5, 97.5]))
+    return low, high
 
 
 def build_contrasts(frame: pd.DataFrame, config: Config) -> pd.DataFrame:
@@ -131,7 +140,9 @@ def build_contrasts(frame: pd.DataFrame, config: Config) -> pd.DataFrame:
         paired_groups.append((dataset, model, group))
     for dataset, model, group in paired_groups:
         wide = group.pivot_table(
-            index="seed", columns="strategy", values=["macro_f1", "roc_auc", "ttotal_seconds"]
+            index=["dataset", "model", "seed"],
+            columns="strategy",
+            values=["macro_f1", "roc_auc", "ttotal_seconds"],
         )
         if ("macro_f1", "A") not in wide or ("macro_f1", "B1") not in wide:
             continue

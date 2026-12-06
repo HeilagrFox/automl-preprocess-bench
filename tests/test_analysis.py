@@ -3,6 +3,7 @@
 from dataclasses import replace
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from automl_preprocess.analysis import (
@@ -91,6 +92,16 @@ def test_sign_test_properties():
     assert sign_test_greater(np.asarray([0.01] * 10))["p_value"] == pytest.approx(1 / 1024)
     low, high = bootstrap_median_ci(np.asarray([0.01] * 10), 100, 0)
     assert low == high == pytest.approx(0.01)
+    # Almost-degenerate differences must still yield a finite interval (percentile fallback).
+    low, high = bootstrap_median_ci(np.asarray([0.0] * 18 + [0.01, -0.02]), 200, 0)
+    assert np.isfinite(low) and np.isfinite(high)
+
+
+def test_overall_contrast_uses_all_paired_blocks(synthetic_series):
+    analyze_series(synthetic_series, "toy")
+    contrasts = pd.read_csv(synthetic_series.root / "results" / "toy" / "contrasts.csv")
+    overall = contrasts.loc[contrasts.dataset == "ALL"].iloc[0]
+    assert overall["n_pairs"] == 20  # 2 models x 10 seeds, not averaged per seed
 
 
 def test_aa_check_passes_on_equivalent_groups(synthetic_series):
