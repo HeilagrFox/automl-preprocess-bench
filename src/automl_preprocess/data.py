@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import argparse
+import io
+import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -15,6 +17,18 @@ from .config import Config, DatasetSpec, load_config
 from .utils import read_json, sha256_bytes, sha256_file, write_json
 
 TARGET_COLUMN = "__target__"
+
+
+def _savez_deterministic(path: Path, arrays: dict[str, Any]) -> None:
+    """Save NPZ with fixed ZIP timestamps so the file SHA-256 is reproducible."""
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for key in sorted(arrays):
+            buffer = io.BytesIO()
+            np.lib.format.write_array(buffer, np.asanyarray(arrays[key]), allow_pickle=False)
+            info = zipfile.ZipInfo(f"{key}.npy", date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o600 << 16
+            archive.writestr(info, buffer.getvalue())
 
 
 @dataclass
@@ -312,7 +326,7 @@ def prepare_all(config: Config, selected_datasets: set[str] | None = None, force
             else:
                 arrays = _build_split(frame, schema, spec, seed, test_size, missing_rate)
                 split_path.parent.mkdir(parents=True, exist_ok=True)
-                np.savez_compressed(split_path, **arrays)
+                _savez_deterministic(split_path, arrays)
             summary = _split_summary(arrays, split_path)
             summary["path"] = str(split_path.relative_to(config.root))
             dataset_manifest["splits"].append(summary)
